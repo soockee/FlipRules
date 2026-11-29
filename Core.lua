@@ -399,7 +399,8 @@ local function SelfTest()
   ns.ImportData(B, text)
   assert(B.stats["W x"].opens == 4 and B.stats["W x"].items[7] == 3, "importing the same source again replaces, not adds")
   assert(ns.ExportData(B, "b"):match("W x=1:"), "export sends only your own opens")
-  assert(not ns.ImportData(B, "hello") and not ns.ImportData(A, text), "bad text and your own export are refused")
+  assert(not ns.ImportData(B, "hello") and not ns.ImportData(A, text) and not ns.ImportData(B, text:sub(1, -5)),
+    "bad, cut-off text and your own export are refused")
   local ca, cb = ns.Crafter({ A = { t = 5, recipes = { 1 } }, B = { t = 9, recipes = { 2 } } })
   assert(ca == "B" and cb.recipes[1] == 2 and ns.Crafter(nil) == nil, "the newest saved crafter counts")
   -- never undercut yourself

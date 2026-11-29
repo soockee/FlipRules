@@ -3,7 +3,7 @@
 -- player pastes it into /flip import, which merges it. Nothing personal goes out: no earnings,
 -- characters, recipes or own auctions. AHledger's figures stay out too: their own AHledger has them.
 --
--- Text: FR1^<source>^<history>^<drops>
+-- Text: FR1^<source>^<history>^<drops>^END (END shows the text arrived whole)
 --   history = id:points/id:points  points = slot,min,n,lo,op;...  (slot as a step from the one
 --   before, op x10, all numbers base 36, an empty field = none)
 --   drops   = rule name=opens:id.count,id.count~...
@@ -76,7 +76,7 @@ function ns.ExportData(db, source)
     end
   end
   -- a line break per item keeps the box readable; import drops line breaks
-  return ("FR1^%s^%s^%s"):format(source or "", table.concat(items, "/\n"), table.concat(drops, "~"))
+  return ("FR1^%s^%s^%s^END"):format(source or "", table.concat(items, "/\n"), table.concat(drops, "~"))
 end
 
 -- Merges an export text into `db`. Price points: yours win where both have one, the low is the
@@ -84,8 +84,15 @@ end
 -- -> points added, rules merged; or nil, error. Pure.
 function ns.ImportData(db, text)
   text = strtrim(((text or ""):gsub("%c", ""))) -- rule names keep their spaces
-  local source, hist, drops = text:match("^FR1%^([^%^]*)%^([^%^]*)%^([^%^]*)$")
-  if not source then return nil, "that isn't a FlipRules export (it starts with FR1^)." end
+  if not text:find("^FR1%^") then
+    return nil, ("that isn't a FlipRules export: it should start with FR1^, this starts with \"%s\"."):format(text:sub(1, 12))
+  end
+  if not text:find("%^END$") then
+    return nil, ("the text is cut off: %d KB arrived without its end. Have it sent as a file (not in chat, which "
+      .. "cuts long messages), made with FlipRules 0.2.3 or later, and paste it whole."):format(math.ceil(#text / 1024))
+  end
+  local source, hist, drops = text:match("^FR1%^([^%^]*)%^([^%^]*)%^([^%^]*)%^END$")
+  if not source then return nil, "the text was changed on the way: make a new export and send it as a file." end
   if source ~= "" and source == db.uid then return nil, "that's your own export." end
   db.hist, db.stats, db.imported = db.hist or {}, db.stats or {}, db.imported or {}
   local added = 0
@@ -168,6 +175,8 @@ local function Box()
   box.edit:SetFont(T.FONT, T.sizes.small, "")
   box.edit:SetTextColor(T.Unpack("text"))
   box.edit:SetWidth(500)
+  box.edit:SetMaxLetters(0) -- no limit: an export is a few hundred KB
+  if box.edit.SetMaxBytes then box.edit:SetMaxBytes(0) end
   box.edit:SetScript("OnEscapePressed", function() box:Hide() end)
   scroll:SetScrollChild(box.edit)
   box.go = W.Button(box, "Import", function()
@@ -188,7 +197,7 @@ function ns.ShowExport()
   if not FlipRulesDB.uid then FlipRulesDB.uid = B36(time()) .. B36(math.random(36 ^ 4)) end
   local text = ns.ExportData(FlipRulesDB, FlipRulesDB.uid)
   b.title:SetText("Export your price history and drop counts")
-  b.note:SetText(("%d KB. Press Ctrl+C to copy, then send it to the other player (a pastebin works; it's too long for chat). "
+  b.note:SetText(("%d KB. Press Ctrl+C to copy, then send it to the other player as a file (a .txt or pastebin; chat cuts it). It ends with ^END: check that the copy does too. "
     .. "Your earnings, characters, recipes and auctions are not in it."):format(math.ceil(#text / 1024)))
   b.go:Hide()
   b:Show()
