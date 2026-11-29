@@ -447,7 +447,25 @@ local function Money(c)
   return c < 0 and ("|cffff4040-|r" .. s) or s
 end
 
-local function Name(id) return (GetItemInfo(id)) or ("item:" .. id) end
+-- An item's name; one the client hasn't loaded yet is requested, and the window redraws (at most
+-- every half second) as names arrive, so "item:123" turns into the name by itself.
+local Name
+do
+local loading = CreateFrame("Frame")
+local queued = false
+loading:SetScript("OnEvent", function(self)
+  if queued then return end
+  queued = true
+  C_Timer.After(0.5, function() queued = false; self:UnregisterEvent("GET_ITEM_INFO_RECEIVED"); ns.RefreshAll() end)
+end)
+Name = function(id)
+  local n = GetItemInfo(id)
+  if n then return n end
+  if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+  loading:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+  return "item:" .. id
+end
+end
 local function Link(id) return select(2, GetItemInfo(id)) or Name(id) end
 ns.Money, ns.Name, ns.Link = Money, Name, Link
 
