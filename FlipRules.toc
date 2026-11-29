@@ -21,3 +21,4 @@ UI\Market.lua
 UI\History.lua
 UI\Settings.lua
 UI\Alert.lua
+UI\Share.lua

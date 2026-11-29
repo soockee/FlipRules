@@ -387,6 +387,19 @@ local function SelfTest()
   assert(mine["golden rod"] and not mine["ebon shiv"] and not mine["smelt copper"], "alert crafts: mine, flip professions")
   assert(ns.FindRequest("WTB Golden Rod anyone", mine).prof == "Blacksmithing" and not ns.FindRequest("Golden Rod is nice", mine)
     and ns.FindRequest("|cff1eff00|Hitem:11128|h[Golden Rod]|h|r pls", mine), "alert matching")
+  -- sharing: export -> import merges prices, adds drop counts once per source, leaves personal data out
+  local A = { uid = "a", hist = { [7] = { [100] = { min = 900, n = 4, lo = 800, op = 2.5, md = 5 }, [103] = { min = 50, n = 1, lo = 50 } } },
+    stats = { ["W x"] = { opens = 3, items = { [7] = 2, [8] = 1 } } }, earn = { W = { sold = 1 } } }
+  local text = ns.ExportData(A, "a")
+  local B = { uid = "b", hist = { [7] = { [100] = { min = 950, n = 2, lo = 700 } } }, stats = { ["W x"] = { opens = 1, items = { [7] = 1 } } } }
+  local added, rules = ns.ImportData(B, text)
+  assert(added == 1 and rules == 1 and B.hist[7][100].min == 950 and B.hist[7][100].lo == 700 and B.hist[7][100].op == 2.5
+    and B.hist[7][103].lo == 50 and not B.hist[7][100].md, "import merges price points")
+  assert(B.stats["W x"].opens == 4 and B.stats["W x"].items[7] == 3 and B.stats["W x"].items[8] == 1 and not text:find("sold"), "import adds drops")
+  ns.ImportData(B, text)
+  assert(B.stats["W x"].opens == 4 and B.stats["W x"].items[7] == 3, "importing the same source again replaces, not adds")
+  assert(ns.ExportData(B, "b"):match("W x=1:"), "export sends only your own opens")
+  assert(not ns.ImportData(B, "hello") and not ns.ImportData(A, text), "bad text and your own export are refused")
   local ca, cb = ns.Crafter({ A = { t = 5, recipes = { 1 } }, B = { t = 9, recipes = { 2 } } })
   assert(ca == "B" and cb.recipes[1] == 2 and ns.Crafter(nil) == nil, "the newest saved crafter counts")
   -- never undercut yourself
@@ -2062,6 +2075,8 @@ end)
 SLASH_FLIPRULES1 = "/flip"
 SlashCmdList.FLIPRULES = function(msg)
   if (msg or ""):lower() == "test" then return SelfTest() end
+  if (msg or ""):lower() == "export" then return ns.ShowExport() end
+  if (msg or ""):lower() == "import" then return ns.ShowImport() end
   local alert = (msg or ""):match("^%s*[Aa]lert%s*(.-)%s*$")
   if alert then return ns.AlertCommand(alert) end
   openedByAH = false
