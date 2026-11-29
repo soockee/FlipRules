@@ -1,0 +1,8 @@
+package-as: FlipRules
+
+# only the addon goes into the zip; notes, the logo and old builds stay in the repo
+ignore:
+  - docs
+  - share
+  - GLOSSARY.md
+  - .gitignore

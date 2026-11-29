@@ -1,7 +1,7 @@
 ## Interface: 16001, 11509
 ## Title: FlipRules
-## Notes: Ranks buy -> transform -> sell flips (open containers, craft) by auction house profit. Rules live in Rules.lua.
-## Version: 0.1.0
+## Notes: Finds profitable auction house flips: opening sealed writs and crafting your learned recipes, ranked by profit per day.
+## Version: @project-version@
 ## SavedVariables: FlipRulesDB
 ## OptionalDeps: AHledger, Auctionator
 
