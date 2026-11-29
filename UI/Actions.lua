@@ -1,6 +1,6 @@
 -- The action bar under a tab's list: open a sealed writ, post, mail, delete cheap writs, reset stats;
 -- and below it, while the auction house is open, the post queue (what goes up next, at which price).
--- UI.Actions(parent, kind) -> bar, queue; kind = "writs" or "lw". bar:Refresh(rule).
+-- UI.Actions(parent, kind) -> bar, queue; kind = "writs" or "crafts". bar:Refresh(rule).
 
 local _, ns = ...
 local T, W, UI = ns.Theme, ns.Widgets, ns.UI
@@ -37,7 +37,7 @@ local function OpenButton(parent)
 end
 
 function UI.Actions(parent, kind)
-  local mailKind = kind == "writs" and "writs" or "LW items"
+  local mailKind = "writs" -- or the Crafts tab's profession, set by Refresh
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(22)
   local rule
@@ -50,16 +50,16 @@ function UI.Actions(parent, kind)
   bar.post = W.Button(bar, "Post next", function() ns.PostNext(rule) end, { width = 150, primary = true, tip = function()
     return { "Post results on the auction house", "One click posts one auction, the highlighted row of the queue. Click again for the next.",
       "Price: the cheapest listing not yours minus 1 copper, checked live right before each post.",
-      rule and rule.group == "Leatherworking" and "Duration: short (2 h). Leatherworking is undercut fast, so a short post loses less deposit."
+      rule and rule.craft and "Duration: short (2 h). Crafts are undercut fast, so a short post loses less deposit."
         or "Duration: long (writs)." }
   end })
 
   bar.mail = W.Button(bar, "Mail", function() ns.SendBatch(mailKind) end, { width = 170, tip = function()
     local slots = ns.MailSlots(mailKind)
-    local t = { ("Mail %s to %s"):format(mailKind, ns.MailTo()),
+    local t = { ("Mail %s to %s"):format(ns.MailName(mailKind), ns.MailTo()),
       ("One click sends one mail of up to %d stacks. %d stacks in your bags: %d mails."):format(ns.MAIL_MAX, #slots, math.ceil(#slots / ns.MAIL_MAX)),
-      kind == "writs" and "Every Craftsman's Writ the rules know; sealed writs stay. The Leatherworking tab mails leatherworking items."
-        or "Every leatherworking item: leather, hides, thread, salt, dyes, the stations, and what the flips craft." }
+      kind == "writs" and "Every Craftsman's Writ the rules know; sealed writs stay. The Crafts tab mails the chosen profession's items."
+        or "Every item of the chosen profession: what its recipes take and make, down the chains, and the stations." }
     local counts, order = {}, {}
     for _, s in ipairs(slots) do
       local info = C_Container.GetContainerItemInfo(s.bag, s.slot)
@@ -117,6 +117,7 @@ function UI.Actions(parent, kind)
 
   function bar:Refresh(r)
     rule = r
+    mailKind = kind == "writs" and "writs" or UI.Profession()
     local ah, mail = ns.AHOpen(), ns.MailOpen()
     if self.open then
       local has = r and r.use
@@ -134,7 +135,7 @@ function UI.Actions(parent, kind)
     local stacks = mail and #ns.MailSlots(mailKind) or 0
     self.mail:SetShown(mail)
     self.mail:SetEnabled(stacks > 0 and not ns.Mailing())
-    self.mail:SetLabel(ns.Mailing() and "Sending..." or stacks > 0 and ("Mail %s (%d)"):format(mailKind, stacks) or ("No %s to mail"):format(mailKind))
+    self.mail:SetLabel(ns.Mailing() and "Sending..." or stacks > 0 and ("Mail %s (%d)"):format(ns.MailName(mailKind), stacks) or ("No %s to mail"):format(ns.MailName(mailKind)))
     if self.del then
       local cheap = #ns.CheapSlots()
       self.del:SetShown(cheap > 0)
@@ -152,7 +153,7 @@ function UI.Actions(parent, kind)
     end
     local on = ah and #st.queue > 0
     queue:SetShown(on)
-    queue:SetHeight(on and T.HEAD_H + QUEUE_ROWS * T.ROW_H or 1) -- on the Leatherworking tab the list takes the room
+    queue:SetHeight(on and T.HEAD_H + QUEUE_ROWS * T.ROW_H or 1) -- on the Crafts tab the list takes the room
     list:SetItems(st.queue)
     list:SetSelected(function(it) return it == st.head end)
   end

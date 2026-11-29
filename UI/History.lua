@@ -1,4 +1,4 @@
--- History tab: the flip you last selected (Writs or Leatherworking), what it sells for against what it
+-- History tab: the flip you last selected (Writs or Crafts), what it sells for against what it
 -- costs to make, one point per scan; below, each input's and output's price then and now.
 
 local _, ns = ...
@@ -116,11 +116,11 @@ end
 
 local function Refresh(p)
   local r = Rule()
-  if not r then p.head:SetText("Select a flip on the Writs or Leatherworking tab.") return end
+  if not r then p.head:SetText("Select a flip on the Writs or Crafts tab.") return end
   local d = ns.HistData(r)
   p.head:SetText(r.name)
   p.note:SetText(#d.pts < 2 and "History builds up from your full scans and price checks: one point each."
-    or ("%d points over %.1f days; a gap = too little was seen then. Pick another flip on the Writs or Leatherworking tab."):format(
+    or ("%d points over %.1f days; a gap = too little was seen then. Pick another flip on the Writs or Crafts tab."):format(
       #d.pts, (d.today - d.first) / 24))
   Draw(p, d)
   p.heads:Refresh()

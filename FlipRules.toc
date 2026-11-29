@@ -8,6 +8,7 @@
 Core.lua
 Rules.lua
 Leatherworking.lua
+Blacksmithing.lua
 Scan.lua
 UI\Theme.lua
 UI\Widgets.lua
@@ -15,7 +16,8 @@ UI\Window.lua
 UI\Details.lua
 UI\Actions.lua
 UI\Writs.lua
-UI\Leatherworking.lua
+UI\Crafts.lua
 UI\Market.lua
 UI\History.lua
 UI\Settings.lua
+UI\Alert.lua

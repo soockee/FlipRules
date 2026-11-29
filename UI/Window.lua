@@ -8,7 +8,7 @@ local UI = { panes = {}, builders = {}, refreshers = {} }
 ns.UI = UI
 
 local TABS = {
-  { "writs", "Writs" }, { "lw", "Leatherworking" }, { "market", "Market" },
+  { "writs", "Writs" }, { "crafts", "Crafts" }, { "market", "Market" },
   { "history", "History" }, { "settings", "Settings" },
 }
 local WIDTH, HEIGHT = 1220, 600
@@ -18,9 +18,13 @@ function UI.AddTab(key, build, refresh) UI.builders[key], UI.refreshers[key] = b
 
 local function DB()
   FlipRulesDB.ui = FlipRulesDB.ui or {}
+  if FlipRulesDB.ui.tab == "lw" then FlipRulesDB.ui.tab = "crafts" end -- the tab's name before Blacksmithing
   return FlipRulesDB.ui
 end
 UI.DB = DB
+
+-- The profession the Crafts tab shows (a key of ns.PROFS).
+function UI.Profession() return DB().prof or ns.PROF_ORDER[1] end
 
 local win -- built on first open
 
@@ -52,7 +56,7 @@ end
 -- Redraws the visible tab; Core's RefreshAll calls this after every data change.
 function UI.Refresh()
   if not (win and win:IsShown()) then return end
-  local key = DB().tab or "lw"
+  local key = DB().tab or "crafts"
   if UI.refreshers[key] and UI.panes[key] then UI.refreshers[key](UI.panes[key]) end
   win.foot:SetText(ns.ScanStatus and ns.ScanStatus() or "")
 end
@@ -117,7 +121,7 @@ local function Build()
   win.foot:SetPoint("BOTTOMLEFT", T.PAD, 9)
   win.foot:SetPoint("BOTTOMRIGHT", -T.PAD, 9)
 
-  win:SetScript("OnShow", function() UI.Show(DB().tab or "lw") end)
+  win:SetScript("OnShow", function() UI.Show(DB().tab or "crafts") end)
   win:Hide()
 end
 

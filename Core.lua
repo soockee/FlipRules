@@ -27,6 +27,14 @@ function FlipRules.Recipe(id, makes, reagents) ns.recipes[id] = { makes = makes,
 function FlipRules.Vendor(prices) for id, c in pairs(prices) do ns.vendor[id] = c end end
 -- Craftsman's Writs that ask for a leatherworking product: ns.writLinks[product] = { tier, writ, station }.
 ns.writLinks = {}
+-- The professions FlipRules saves recipes of. flips = their recipes become craft flips; Mining's
+-- smelting only gives intermediates (bar = ore). names = what the profession window may call itself.
+ns.PROFS = {
+  Leatherworking = { id = 165, short = "LW", flips = true, names = { Leatherworking = true } },
+  Blacksmithing = { id = 164, short = "BS", flips = true, names = { Blacksmithing = true } },
+  Mining = { id = 186, short = "Mining", names = { Mining = true, Smelting = true } },
+}
+ns.PROF_ORDER = { "Leatherworking", "Blacksmithing" } -- the Crafts tab's choices
 function FlipRules.WritLink(product, tier, writ, station) ns.writLinks[product] = { tier = tier, writ = writ, station = station } end
 -- A camp station a craft rule needs (placing one uses it up); reagents = its own recipe, or nil.
 function FlipRules.Station(id, reagents)
@@ -269,9 +277,9 @@ local function SelfTest()
   assert(ns.Lowest({}) == nil, "no listings")
   assert(ns.MailKind("Auction successful: Craftsman's Writ: Soul Pouch") == "sold", "mail sold")
   assert(ns.MailKind("Auction won: Sealed Artisan's Writ") == "won" and ns.MailKind("Hello") == nil, "mail won / other")
-  assert(ns.MailTarget("Milchiger Abgang, Wealth Peon", "Wealth Peon") == "Milchiger Abgang", "mail the other character")
-  assert(ns.MailTarget("Milchiger Abgang, Wealth Peon", "Someone") == "Milchiger Abgang", "mail the first one")
-  assert(ns.MailTarget(" , Wealth Peon ", "wealth peon") == "" and ns.MailTarget(nil, "x") == "", "no one left to mail")
+  assert(ns.MailTarget("Ann", "Bob", "Bob") == "Ann" and ns.MailTarget("Ann", "Bob", "ann") == "Bob", "mail the other character")
+  assert(ns.MailTarget("Ann", "Bob", "Cid") == "Ann" and ns.MailTarget(" ", " Bob ", "Cid") == "Bob", "mail the first one set")
+  assert(ns.MailTarget("Ann", "", "Ann") == "" and ns.MailTarget(nil, nil, "x") == "", "no one left to mail")
   local cs = ns.CheapStacks({ { id = 1 }, { id = 2 }, { id = 3 }, { id = 4 } },
     function(id) return ({ [1] = 99, [2] = 100, [3] = nil, [4] = 5 })[id] end, 100)
   assert(#cs == 2 and cs[1].id == 1 and cs[2].id == 4, "delete only checked writs under 1 silver")
@@ -369,10 +377,18 @@ local function SelfTest()
   local fl, it = ns.BuildCrafts({ { name = "Ball", inputs = { [1] = 2 }, outputs = { [10] = 1 } },
     { name = "Bound Helm", inputs = { [1] = 5 }, outputs = { [11] = 1 } },
     { name = "Leather", inputs = { [2] = 4 }, outputs = { [1] = 1 } }, { name = "No reagents", inputs = {}, outputs = { [12] = 1 } } },
-    { [10] = { tier = "Journeyman", writ = 99, station = 98 } }, function(id) return id == 11 end)
+    { [10] = { tier = "Journeyman", writ = 99, station = 98 } }, function(id) return id == 11 end, "Leatherworking")
   assert(#fl == 2 and fl[1].name == "Leather" and fl[2].name == "[Journeyman] Ball" and fl[2].writ == 99
     and fl[2].station == 98 and fl[1].writ == nil and fl[2].group == "Leatherworking" and fl[2].craft, "craft flips")
   assert(it[11] and it[1].makes == 1 and it[1].reagents[2] == 4 and not it[12], "intermediates include bound products")
+  -- chat alerts: only this character's own crafts; linked items need no request word
+  local mine = ns.MyCrafts({ Blacksmithing = { Me = { t = 1, recipes = { { name = "Golden Rod" } } }, Alt = { t = 2, recipes = { { name = "Ebon Shiv" } } } },
+    Mining = { Me = { t = 1, recipes = { { name = "Smelt Copper" } } } } }, "Me")
+  assert(mine["golden rod"] and not mine["ebon shiv"] and not mine["smelt copper"], "alert crafts: mine, flip professions")
+  assert(ns.FindRequest("WTB Golden Rod anyone", mine).prof == "Blacksmithing" and not ns.FindRequest("Golden Rod is nice", mine)
+    and ns.FindRequest("|cff1eff00|Hitem:11128|h[Golden Rod]|h|r pls", mine), "alert matching")
+  local ca, cb = ns.Crafter({ A = { t = 5, recipes = { 1 } }, B = { t = 9, recipes = { 2 } } })
+  assert(ca == "B" and cb.recipes[1] == 2 and ns.Crafter(nil) == nil, "the newest saved crafter counts")
   -- never undercut yourself
   assert(ns.PostPrice(500, nil, 450) == 450 and ns.PostPrice(500, nil, 500) == 500, "your auction is cheapest: match it")
   assert(ns.PostPrice(500, nil, 600) == 499 and ns.PostPrice(nil, 300, 450) == 450, "others cheaper: undercut them")
@@ -539,16 +555,17 @@ local function ScanModern(craft)
   end
 end
 
-local LW_SKILL = 165 -- Leatherworking's profession id
-
-local function IsLeatherworking()
+-- The open profession window's key in ns.PROFS, or nil for one FlipRules doesn't save.
+local function OpenProfession()
+  local id, parent, name
   if C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo then
     local ok, info = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
-    if ok and info then
-      return info.professionID == LW_SKILL or info.parentProfessionID == LW_SKILL or info.professionName == "Leatherworking"
-    end
+    if ok and info then id, parent, name = info.professionID, info.parentProfessionID, info.professionName end
   end
-  return GetTradeSkillLine and GetTradeSkillLine() == "Leatherworking"
+  if not name and GetTradeSkillLine then name = GetTradeSkillLine() end
+  for key, p in pairs(ns.PROFS) do
+    if p.id == id or p.id == parent or (name and p.names[name]) then return key end
+  end
 end
 
 local function Linked() -- someone else's recipe list, opened from a chat link
@@ -580,16 +597,19 @@ local function ReadTradeSkill()
   return craft
 end
 
--- An open profession window: Leatherworking is saved (account-wide) as your crafter's learned
--- recipes and becomes craft flips; any other profession is listed under All until you log out.
+-- An open profession window FlipRules knows is saved as this character's learned recipes of it
+-- (FlipRulesDB.prof[profession][character]): they become craft flips and chat alerts.
 ScanTradeSkill = function()
+  local key = OpenProfession()
+  if not key or Linked() then return end
   local craft = ReadTradeSkill()
-  if not IsLeatherworking() then ns.craft = craft return end
-  if Linked() or #craft == 0 then return end
-  local old = FlipRulesDB.lw and #FlipRulesDB.lw.recipes or 0
-  FlipRulesDB.lw = { char = UnitName("player"), t = time(), recipes = craft }
+  if #craft == 0 then return end
+  local me = UnitName("player")
+  FlipRulesDB.prof[key] = FlipRulesDB.prof[key] or {}
+  local old = FlipRulesDB.prof[key][me]
+  FlipRulesDB.prof[key][me] = { t = time(), recipes = craft }
   ns.RebuildCrafts()
-  if #craft ~= old then ns.Say(("%d learned leatherworking recipes saved."):format(#craft)) end
+  if not old or #old.recipes ~= #craft then ns.Say(("%d learned %s recipes of %s saved."):format(#craft, key:lower(), me)) end
 end
 end
 
@@ -989,7 +1009,7 @@ local function PostQueue(r)
     if n > 0 then
       local row = AHRow(id)
       q[#q + 1] = { id = id, n = n, cur = row and row.minBuyout, price = ns.PostPrice(row and row.minBuyout, price(id, false), row and row.liveOwn),
-        lw = r.group == "Leatherworking" }
+        lw = r.craft or false }
     end
   end
   -- most valuable first; unpriced ones last (shown, never posted)
@@ -1111,35 +1131,31 @@ local mailOpen, mailing = false, nil
 local Pickup = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
 
 -- Your mail characters, comma separated: mail goes to the first one you aren't logged in as. Pure.
-function ns.MailTarget(chars, me)
-  for name in (chars or ""):gmatch("[^,]+") do
-    name = strtrim(name)
-    if name ~= "" and name:lower() ~= (me or ""):lower() then return name end
-  end
-  return ""
+function ns.MailTarget(a, b, me)
+  a, b, me = strtrim(a or ""), strtrim(b or ""), (me or ""):lower()
+  if a:lower() == me then return b end
+  if b:lower() == me then return a end
+  return a ~= "" and a or b
 end
-local MAIL_CHARS = "Milchiger Abgang, Wealth Peon"
-ns.MAIL_CHARS = MAIL_CHARS
-local function MailTo() return ns.MailTarget(FlipRulesDB.mailChars or MAIL_CHARS, UnitName("player")) end
+local function MailTo() return ns.MailTarget(FlipRulesDB.mailA, FlipRulesDB.mailB, UnitName("player")) end
 
--- What a mail sends: kind "writs" = the opened writs; "LW items" = every leatherworking item,
--- reagents and crafted products.
+-- What a mail sends: kind "writs" = the opened writs; a profession key = every item of that
+-- profession: what its recipes take and make (any of your characters'), and its flips' chains and stations.
 local function MailIDs(kind)
   local ids = {}
   if kind == "writs" then
     for _, r in ipairs(ns.rules) do for _, id in ipairs(r.pool or {}) do ids[id] = true end end
     return ids
   end
-  -- everything leatherworking: each rule's reagents, products and station, every intermediate recipe
-  -- (Heavy Leather, Cured Heavy Hide, ...) with its own reagents, and the stations
   for _, r in ipairs(ns.rules) do
-    if r.group == "Leatherworking" then for _, id in ipairs(RuleItems(r)) do ids[id] = true end end
+    if r.group == kind then for _, id in ipairs(RuleItems(r)) do ids[id] = true end end
   end
-  for id, rec in pairs(ns.recipes) do
-    ids[id] = true
-    for rid in pairs(rec.reagents or {}) do ids[rid] = true end
+  for _, saved in pairs(FlipRulesDB.prof[kind] or {}) do
+    for _, rc in ipairs(saved.recipes) do
+      for id in pairs(rc.inputs or {}) do ids[id] = true end
+      for id in pairs(rc.outputs or {}) do ids[id] = true end
+    end
   end
-  for id in pairs(ns.stations) do ids[id] = true end
   return ids
 end
 
@@ -1160,7 +1176,7 @@ local function SendBatch(kind)
   local to = MailTo()
   if not mailOpen then return Say("open a mailbox first.") end
   if mailing then return Say("still sending the last mail, click again in a moment.") end
-  if to == "" then return Say("type your characters in the 'Mail between' box first.") end
+  if to == "" then return Say("set your two characters under Mail between in the Settings tab first.") end
   for i = 1, MAIL_MAX do
     if GetSendMailItem(i) then return Say("the Send Mail tab already has attachments: clear them first.") end
   end
@@ -1175,7 +1191,7 @@ local function SendBatch(kind)
   end
   ClearCursor()
   mailing = { to = to, n = n, kind = kind }
-  SendMail(to, ("%s (%d)"):format(kind == "writs" and "Writs" or "LW items", n), "")
+  SendMail(to, ("%s (%d)"):format(ns.MailName(kind), n), "")
 end
 
 -- Mail you send by hand: the recipient is your other character, the subject the first item's
@@ -1249,6 +1265,7 @@ end
 
 ns.BagCounts, ns.Live, ns.ShopReagents, ns.CHEAP = BagCounts, Live, ShopReagents, 100
 function ns.MailOpen() return mailOpen end
+function ns.MailName(kind) return kind == "writs" and "writs" or ((ns.PROFS[kind] and ns.PROFS[kind].short or kind) .. " items") end
 function ns.Mailing() return mailing ~= nil end
 ns.MailTo, ns.MailSlots, ns.SendBatch, ns.CheapSlots, ns.MAIL_MAX = MailTo, MailSlots, SendBatch, CheapSlots, MAIL_MAX
 
@@ -1876,7 +1893,15 @@ mm:SetScript("OnLeave", GameTooltip_Hide)
 -- The crafter's learned recipes as craft flips (products that bind on pickup left out, writ links
 -- attached) and as intermediates { [product] = { makes, reagents } }. bop(id) -> true when the
 -- product binds on pickup. Pure.
-function ns.BuildCrafts(recipes, links, bop)
+-- The character whose recipes of a profession count: who saved them last. byChar =
+-- FlipRulesDB.prof[profession]. -> name, { t, recipes }. Pure.
+function ns.Crafter(byChar)
+  local name, best
+  for n, s in pairs(byChar or {}) do if not best or s.t > best.t then name, best = n, s end end
+  return name, best
+end
+
+function ns.BuildCrafts(recipes, links, bop, group)
   local flips, inter = {}, {}
   for _, rc in ipairs(recipes or {}) do
     local out, made = next(rc.outputs or {})
@@ -1884,7 +1909,7 @@ function ns.BuildCrafts(recipes, links, bop)
       inter[out] = { makes = made, reagents = rc.inputs }
       if not bop(out) then
         local l = links[out]
-        flips[#flips + 1] = { name = l and ("[%s] %s"):format(l.tier, rc.name) or rc.name, group = "Leatherworking",
+        flips[#flips + 1] = { name = l and ("[%s] %s"):format(l.tier, rc.name) or rc.name, group = group,
           craft = true, inputs = rc.inputs, outputs = { [out] = made },
           writ = l and l.writ, tier = l and l.tier, station = l and l.station }
       end
@@ -1901,16 +1926,19 @@ local function IsBop(id)
   return bind == 1 -- unknown until the item loads: kept, and the rebuild after login drops it
 end
 
--- Replaces the craft flips in ns.rules (in place: other code holds ns.rules) with the saved recipes.
+-- Replaces the craft flips in ns.rules (in place: other code holds ns.rules) with the saved recipes:
+-- per profession, those of the character who saved it last; intermediates from every profession.
 function ns.RebuildCrafts()
-  local lw = FlipRulesDB and FlipRulesDB.lw
-  local flips, inter = ns.BuildCrafts(lw and lw.recipes, ns.writLinks, IsBop)
   local keep = {}
   for _, r in ipairs(ns.rules) do if not r.craft then keep[#keep + 1] = r end end
-  for _, r in ipairs(flips) do keep[#keep + 1] = r end
+  for key, p in pairs(ns.PROFS) do
+    local _, saved = ns.Crafter(FlipRulesDB and FlipRulesDB.prof and FlipRulesDB.prof[key])
+    local flips, inter = ns.BuildCrafts(saved and saved.recipes, ns.writLinks, IsBop, key)
+    if p.flips then for _, r in ipairs(flips) do keep[#keep + 1] = r end end
+    for id, rec in pairs(inter) do ns.recipes[id] = rec end
+  end
   for i = #ns.rules, 1, -1 do ns.rules[i] = nil end
   for i, r in ipairs(keep) do ns.rules[i] = r end
-  for id, rec in pairs(inter) do ns.recipes[id] = rec end
 end
 end
 
@@ -1943,6 +1971,16 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     FlipRulesDB.track = FlipRulesDB.track or {}
     FlipRulesDB.scan = FlipRulesDB.scan or {}
     FlipRulesDB.chars = FlipRulesDB.chars or {}
+    FlipRulesDB.prof = FlipRulesDB.prof or {}
+    if FlipRulesDB.mailChars then -- before 2026-11-29: one comma-separated box
+      FlipRulesDB.mailA, FlipRulesDB.mailB = strsplit(",", FlipRulesDB.mailChars)
+      FlipRulesDB.mailChars = nil
+    end
+    if FlipRulesDB.lw then -- before 2026-11-29: one leatherworking crafter
+      local lw = FlipRulesDB.lw
+      FlipRulesDB.prof.Leatherworking = { [lw.char] = { t = lw.t, recipes = lw.recipes } }
+      FlipRulesDB.lw = nil
+    end
     FlipRulesDB.chars[UnitName("player")] = true -- whose auctions are yours in a full scan
     ns.PruneHist(FlipRulesDB.hist, time())
     C_Timer.After(10, ns.ImportAHledger) -- after login settles
@@ -2006,6 +2044,8 @@ end)
 SLASH_FLIPRULES1 = "/flip"
 SlashCmdList.FLIPRULES = function(msg)
   if (msg or ""):lower() == "test" then return SelfTest() end
+  local alert = (msg or ""):match("^%s*[Aa]lert%s*(.-)%s*$")
+  if alert then return ns.AlertCommand(alert) end
   openedByAH = false
   ns.ToggleUI()
 end

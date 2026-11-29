@@ -27,8 +27,12 @@ A recipe one of your characters has learned. Only learned recipes become craft f
 _Avoid_: Known recipe, available recipe
 
 **Crafter**:
-Your one leatherworking character, whose learned recipes are the craft flips.
+The character whose learned recipes of a profession are that profession's craft flips: the one that opened its profession window last.
 _Avoid_: Owner, alt
+
+**Profession**:
+A crafting profession FlipRules has craft flips for (Leatherworking, Blacksmithing). Mining's smelting only gives intermediates.
+_Avoid_: Trade skill, group
 
 **Intermediate**:
 A reagent you can also craft yourself, such as Heavy Leather, so its cost is the cheaper of buying and crafting it.
@@ -37,3 +41,9 @@ _Avoid_: Sub-recipe, chain item
 **Station**:
 A placeable item that a writ tier's craft needs, used up when placed and spread over the crafts done with it.
 _Avoid_: Camp item, tool
+
+## Chat
+
+**Chat alert**:
+A popup when someone in chat asks for something the character you're logged in as has learned to craft.
+_Avoid_: Request alert, LeatherAlert

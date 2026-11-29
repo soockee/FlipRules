@@ -224,3 +224,31 @@ function W.RowList(parent, opts)
   list:SetScript("OnSizeChanged", function(self) self:Render() end)
   return list
 end
+
+-- A dropdown: a button showing the chosen choice; a click opens the list below it.
+-- choices = { { key, text }, ... }; get() -> key; onPick(key). dd:Refresh().
+function W.Dropdown(parent, choices, get, onPick, width)
+  width = width or 160
+  local dd = W.Button(parent, "", nil, { width = width, height = 20 })
+  dd.arrow = T.Label(dd, "small", "muted", "RIGHT")
+  dd.arrow:SetPoint("RIGHT", -6, 0)
+  dd.arrow:SetText("v")
+  local menu = CreateFrame("Frame", nil, dd)
+  menu:SetPoint("TOPLEFT", dd, "BOTTOMLEFT", 0, 1)
+  menu:SetSize(width, #choices * 20 + 2)
+  menu:SetFrameStrata("DIALOG")
+  T.Fill(menu, "panel")
+  T.Border(menu, "borderLit")
+  menu:Hide()
+  for i, c in ipairs(choices) do
+    local b = W.Button(menu, c[2], function() menu:Hide(); onPick(c[1]) end, { width = width - 2, height = 20 })
+    b:SetPoint("TOPLEFT", 1, -1 - (i - 1) * 20)
+  end
+  dd:SetScript("OnClick", function() menu:SetShown(not menu:IsShown()) end)
+  dd:HookScript("OnHide", function() menu:Hide() end)
+  function dd:Refresh()
+    local k = get()
+    for _, c in ipairs(choices) do if c[1] == k then self:SetLabel(c[2]) end end
+  end
+  return dd
+end

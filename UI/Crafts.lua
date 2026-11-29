@@ -1,4 +1,5 @@
--- Leatherworking tab: every craft flip (writ-linked or all learned recipes) in one sortable list.
+-- Crafts tab: the craft flips of one profession (picked in the dropdown), writ-linked or all learned
+-- recipes, in one sortable list with the details pane.
 
 local _, ns = ...
 local T, W, UI = ns.Theme, ns.Widgets, ns.UI
@@ -19,10 +20,10 @@ local function State()
 end
 
 local function Items()
-  local all = FlipRulesDB.lwView == "all"
+  local all, prof = FlipRulesDB.lwView == "all", UI.Profession()
   local items = {}
   for _, r in ipairs(ns.rules) do
-    if r.group == "Leatherworking" and (all or r.writ) then
+    if r.craft and r.group == prof and (all or r.writ) then
       local e = ns.Evaluated(r)
       e.verdict = ns.Verdict(e)
       items[#items + 1] = e
@@ -41,26 +42,38 @@ local function Items()
   return items
 end
 
+-- the selected flip, remembered per profession
+local function SelName() local s = UI.DB().craftSel return s and s[UI.Profession()] end
 local function Selected()
-  local name = UI.DB().lwSel
-  for _, r in ipairs(ns.rules) do if r.name == name then return r end end
+  local name, prof = SelName(), UI.Profession()
+  for _, r in ipairs(ns.rules) do if r.craft and r.group == prof and r.name == name then return r end end
+end
+
+local function ProfRules()
+  local prof, list = UI.Profession(), {}
+  for _, r in ipairs(ns.rules) do if r.craft and r.group == prof then list[#list + 1] = r end end
+  return list
 end
 
 local function Build(p)
-  local view = W.Segmented(p, {
+  local choices = {}
+  for _, k in ipairs(ns.PROF_ORDER) do choices[#choices + 1] = { k, k } end
+  p.prof = W.Dropdown(p, choices, UI.Profession, function(k) UI.DB().prof = k; p.list.offset = 0; UI.Refresh() end, 150)
+  p.prof:SetPoint("TOPLEFT", 0, 0)
+
+  p.view = W.Segmented(p, {
     { "writ", "Writ-linked", { "Writ-linked", "Only crafts a Craftsman's Writ asks for." } },
     { "all", "All crafts", { "All crafts", "Every recipe your crafter has learned, except products that bind when picked up." } },
   }, function() return FlipRulesDB.lwView == "all" and "all" or "writ" end,
   function(k) FlipRulesDB.lwView = k; p.list.offset = 0; UI.Refresh() end)
-  view:SetPoint("TOPLEFT", 0, 0)
-  p.view = view
+  p.view:SetPoint("LEFT", p.prof, "RIGHT", T.PAD, 0)
 
   p.checkAll = W.Button(p, "Check all", function()
     local ids = {}
-    for _, r in ipairs(ns.rules) do if r.group == "Leatherworking" then for _, id in ipairs(ns.RuleItems(r)) do ids[#ids + 1] = id end end end
+    for _, r in ipairs(ProfRules()) do for _, id in ipairs(ns.RuleItems(r)) do ids[#ids + 1] = id end end
     ns.CheckAll(ids)
-  end, { width = 90, tip = function() return { "Check all", "Prices every item of every craft flip: a full scan of the "
-    .. "auction house when one is allowed, otherwise a few queries by item class.", ns.ScanStatus() } end })
+  end, { width = 90, tip = function() return { "Check all", "Prices every item of every craft flip of this profession: a full "
+    .. "scan of the auction house when one is allowed, otherwise a few queries by item class.", ns.ScanStatus() } end })
   p.checkAll:SetPoint("TOPRIGHT", 0, 0)
   p.check = W.Button(p, "Check prices", function()
     local r = Selected()
@@ -88,17 +101,23 @@ local function Build(p)
       row.cells.perDay:SetText(e.perDay and (e.perDay >= 10 and "%.0f" or "%.1f"):format(e.perDay) .. (e.paceOwn and "*" or "") or "-")
       row.cells.profitDay:SetText(ns.Money(e.profitDay))
     end,
-    onClick = function(e) UI.DB().lwSel, UI.DB().lastSel = e.rule.name, e.rule.name; UI.Refresh(); ns.ShopReagents(e.rule) end,
+    onClick = function(e)
+      local db = UI.DB()
+      db.craftSel = db.craftSel or {}
+      db.craftSel[UI.Profession()], db.lastSel = e.rule.name, e.rule.name
+      UI.Refresh()
+      ns.ShopReagents(e.rule)
+    end,
     onEnter = function(row, e) ns.ShowBreakdown(row, e) end,
   })
-  p.bar, p.queue = UI.Actions(p, "lw")
+  p.bar, p.queue = UI.Actions(p, "crafts")
   p.bar:SetPoint("BOTTOMLEFT", 0, 20)
   p.bar:SetWidth(COLS.width + 8)
   p.queue:SetPoint("BOTTOMLEFT", p.bar, "TOPLEFT", 0, T.GAP)
   p.list:SetPoint("TOPLEFT", p.heads, "BOTTOMLEFT", 0, 0)
   p.list:SetPoint("BOTTOMLEFT", p.queue, "TOPLEFT", 0, T.GAP)
   p.list:SetWidth(COLS.width + 8)
-  p.list:SetSelected(function(e) return e.rule.name == UI.DB().lwSel end)
+  p.list:SetSelected(function(e) return e.rule.name == SelName() end)
 
   p.status = T.Label(p, "small", "muted")
   p.status:SetPoint("BOTTOMLEFT", 0, 2)
@@ -110,6 +129,7 @@ local function Build(p)
 end
 
 local function Refresh(p)
+  p.prof:Refresh()
   p.view:Refresh()
   p.heads:Refresh()
   local items = Items()
@@ -120,10 +140,11 @@ local function Refresh(p)
   p.bar:Refresh(Selected())
   p.checkAll:SetEnabled(open and not ns.ScanBusy(true))
   p.checkAll:SetLabel(ns.ScanBusy(true) and "Scanning..." or "Check all")
-  local lw = FlipRulesDB.lw
-  p.status:SetText(lw and ("%d craft flips  -  %d learned recipes of %s, saved %s%s"):format(#items, #lw.recipes, lw.char,
-    date("%m-%d %H:%M", lw.t), open and "" or "  -  open the AH to check prices")
-    or "Open your crafter's Leatherworking window once to add the recipes.")
+  local prof = UI.Profession()
+  local char, saved = ns.Crafter(FlipRulesDB.prof and FlipRulesDB.prof[prof])
+  p.status:SetText(saved and ("%d craft flips  -  %d learned recipes of %s, saved %s%s"):format(#items, #saved.recipes, char,
+    date("%m-%d %H:%M", saved.t), open and "" or "  -  open the AH to check prices")
+    or ("Open your crafter's %s window once to add the recipes."):format(prof))
 end
 
-UI.AddTab("lw", Build, Refresh)
+UI.AddTab("crafts", Build, Refresh)
