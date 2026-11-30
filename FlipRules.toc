@@ -9,6 +9,8 @@ Core.lua
 Rules.lua
 Leatherworking.lua
 Blacksmithing.lua
+Alchemy.lua
+Engineering.lua
 Scan.lua
 UI\Theme.lua
 UI\Widgets.lua

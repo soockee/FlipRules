@@ -25,16 +25,18 @@ end
 ns.recipes, ns.vendor, ns.stations = {}, {}, {}
 function FlipRules.Recipe(id, makes, reagents) ns.recipes[id] = { makes = makes, reagents = reagents } end
 function FlipRules.Vendor(prices) for id, c in pairs(prices) do ns.vendor[id] = c end end
--- Craftsman's Writs that ask for a leatherworking product: ns.writLinks[product] = { tier, writ, station }.
+-- Craftsman's Writs that ask for a crafted product: ns.writLinks[product] = { tier, writ, station }.
 ns.writLinks = {}
 -- The professions FlipRules saves recipes of. flips = their recipes become craft flips; Mining's
 -- smelting only gives intermediates (bar = ore). names = what the profession window may call itself.
 ns.PROFS = {
   Leatherworking = { id = 165, short = "LW", flips = true, names = { Leatherworking = true } },
   Blacksmithing = { id = 164, short = "BS", flips = true, names = { Blacksmithing = true } },
+  Alchemy = { id = 171, short = "Alch", flips = true, names = { Alchemy = true } },
+  Engineering = { id = 202, short = "Eng", flips = true, names = { Engineering = true } },
   Mining = { id = 186, short = "Mining", names = { Mining = true, Smelting = true } },
 }
-ns.PROF_ORDER = { "Leatherworking", "Blacksmithing" } -- the Crafts tab's choices
+ns.PROF_ORDER = { "Leatherworking", "Blacksmithing", "Alchemy", "Engineering" } -- the Crafts tab's choices
 function FlipRules.WritLink(product, tier, writ, station) ns.writLinks[product] = { tier = tier, writ = writ, station = station } end
 -- A camp station a craft rule needs (placing one uses it up); reagents = its own recipe, or nil.
 function FlipRules.Station(id, reagents)

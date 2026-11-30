@@ -31,7 +31,7 @@ The character whose learned recipes of a profession are that profession's craft 
 _Avoid_: Owner, alt
 
 **Profession**:
-A crafting profession FlipRules has craft flips for (Leatherworking, Blacksmithing). Mining's smelting only gives intermediates.
+A crafting profession FlipRules has craft flips for (Leatherworking, Blacksmithing, Alchemy, Engineering). Mining's smelting only gives intermediates.
 _Avoid_: Trade skill, group
 
 **Intermediate**:

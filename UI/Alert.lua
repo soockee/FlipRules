@@ -13,7 +13,8 @@ local DEFAULTS = {
 }
 -- A message must contain one of these to count as a request (lowercase, whole words), unless it links the item.
 local REQUEST_WORDS = { "lf", "lfw", "wtb", "need", "needs", "anyone", "any", "craft", "crafter", "make", "looking",
-  "can someone", "who can", "lw", "leatherworker", "leatherworking", "bs", "blacksmith", "blacksmithing" }
+  "can someone", "who can", "lw", "leatherworker", "leatherworking", "bs", "blacksmith", "blacksmithing",
+  "alch", "alchemist", "alchemy", "engi", "engineer", "engineering" }
 local CHAT_EVENTS = { "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_GUILD", "CHAT_MSG_WHISPER",
   "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }
 local SOUND = SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959
