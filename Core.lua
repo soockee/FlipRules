@@ -83,8 +83,9 @@ function ns.WeekRange(hist, id, now)
   return lo, hi, n
 end
 
--- Sell price per basis. "safe" = the lower of today's and the 7-day median, so one spike can't inflate
--- the profit; "low"/"high" = the week's lowest / highest cheapest listing (your history, 2+ points),
+-- Sell price per basis. "safe" = the current AH price (your last scan or check, under an hour old)
+-- capped at the 7-day median, so one high listing can't inflate the profit; without a current price,
+-- the lower of today's and the 7-day median; "low"/"high" = the week's lowest / highest cheapest listing (your history, 2+ points),
 -- else the lower / higher of today's and the 7-day median.
 local function SellFrom(r, basis)
   local m, m7 = r.median, r.median7d
@@ -96,7 +97,10 @@ local function SellFrom(r, basis)
     return (basis == "low" and a or b) or r.minBuyout
   end
   if basis == "now" then return r.liveMin or m or r.minBuyout end -- live: what you'd list at now
-  if basis == "safe" then return a or r.minBuyout end
+  if basis == "safe" then
+    if r.liveMin then return math.min(r.liveMin, m7 or r.liveMin) end
+    return a or r.minBuyout
+  end
   return m7 or m or r.minBuyout -- "7d", the default
 end
 
@@ -341,7 +345,8 @@ local function SelfTest()
   local ee = ns.Earn(earn, "won", "x", 1, 200)
   assert(ee.sold == 2 and ee.revenue == 500 and ee.bought == 1 and ee.spent == 200, "earn totals")
   assert(SellFrom({ liveMin = 900, median = 1000 }, "now") == 900 and SellFrom({ median = 1000 }, "now") == 1000, "now uses live")
-  assert(SellFrom({ liveMin = 1, median = 1000, median7d = 1100 }, "safe") == 1000, "safe ignores live")
+  assert(SellFrom({ liveMin = 900, median = 800, median7d = 1100 }, "safe") == 900
+    and SellFrom({ liveMin = 5000, median = 1000, median7d = 1100 }, "safe") == 1100, "safe = current price, capped at the week's median")
   assert(SellFrom({ median = 1200, median7d = 1100, median30d = 500 }, "safe") == 1100, "safe ignores the 30-day median")
   assert(SellFrom({ median = 1200, median7d = 1100, low30d = 100 }, "low") == 1100
     and SellFrom({ median = 1200, median7d = 1100, high30d = 9000 }, "high") == 1200, "week range without history")
@@ -1869,9 +1874,9 @@ end
 ---------------------------------------------------------------- footer: settings
 
 local BASIS_HELP = {
-  now = { "Now", "The cheapest listing from your last live check (Check prices, under an hour old), else today's median. Reacts fastest, but one odd listing moves it." },
+  now = { "Now", "The cheapest listing from your last scan or price check (under an hour old), else today's median. Reacts fastest, but one odd listing moves it." },
   ["7d"] = { "7 days", "Median of the last 7 days. Smooths out today's outliers." },
-  safe = { "Safe", "The lower of today's and the 7-day median (cautious). The verdict always uses this." },
+  safe = { "Safe", "The current cheapest listing (last scan or check, under an hour old), but never above the 7-day median; without one, the lower of today's and the 7-day median. The verdict and Max buy always use this." },
 }
 ns.BASIS_HELP, ns.Basis = BASIS_HELP, Basis
 ---------------------------------------------------------------- refresh everything
