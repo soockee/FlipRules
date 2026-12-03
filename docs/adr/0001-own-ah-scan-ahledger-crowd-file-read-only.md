@@ -1,4 +1,4 @@
-# FlipRules scans the auction house itself; AHledger's crowd file is read-only
+# FlipRules scans the auction house itself; AHledger's crowd file is read-only (prices: superseded by 0002)
 
 FlipRules needs current prices and listed counts for every item it knows, and how fast each item sells. It used to search the AH one item at a time and lean on AHledger's own full scans.
 

@@ -1,7 +1,7 @@
 -- Share data: /flip export turns your price history (FlipRules' own observations: cheapest listing,
 -- count listed, your sold-per-day estimate) and your writ drop counts into one text to copy; another
 -- player pastes it into /flip import, which merges it. Nothing personal goes out: no earnings,
--- characters, recipes or own auctions. AHledger's figures stay out too: their own AHledger has them.
+-- characters, recipes or own auctions.
 --
 -- Text: FR1^<source>^<history>^<drops>^END (END shows the text arrived whole)
 --   history = id:points/id:points  points = slot,min,n,lo,op;...  (slot as a step from the one

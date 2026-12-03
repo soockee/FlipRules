@@ -111,22 +111,32 @@ end
 
 -- FlipRulesDB.live[id] = { min = cheapest listing not yours (nil: none), n = listed, t = time() },
 -- from auction house searches (ours or yours). Account-wide, so every character sees it.
-local LIVE_FRESH = 3600 -- a live price older than this falls back to AHledger's table
+local LIVE_FRESH = 3600 -- a live price older than this falls back to the history's medians
 local LIVE_V = 2 -- entries from before the per-item price fix (no v) are ignored
 local function Live(id, maxAge)
   local l = FlipRulesDB and FlipRulesDB.live and FlipRulesDB.live[id]
   return l and l.v == LIVE_V and time() - l.t <= (maxAge or LIVE_FRESH) and l or nil
 end
 
--- AHledger's row, with its lowest listing replaced by a fresh live one.
+-- Median of the cheapest-listing points in the last `hours` of the history. Pure.
+function ns.HistMedian(h, now, hours)
+  local v = {}
+  for k, d in pairs(h or {}) do if k > now - hours and d.min then v[#v + 1] = d.min end end
+  if #v == 0 then return nil end
+  table.sort(v)
+  return #v % 2 == 1 and v[(#v + 1) / 2] or (v[#v / 2] + v[#v / 2 + 1]) / 2
+end
+
+-- An item's prices from your own scans and checks only: minBuyout = the cheapest listing now (a
+-- scan or check under an hour old, else the newest one known), median = of the last 24 hours'
+-- cheapest listings, median7d = of the last week's. nil when FlipRules has never seen it.
 local function AHRow(id)
-  local r = AHledgerAPI and AHledgerAPI.GetPrice(id)
-  local l = Live(id)
-  if not l then return r end
-  local c = {}
-  for k, v in pairs(r or {}) do c[k] = v end
-  c.minBuyout, c.liveMin, c.liveOwn, c.itemID = l.min, l.min, l.own, id
-  return c
+  local h, l, now = FlipRulesDB and FlipRulesDB.hist and FlipRulesDB.hist[id], Live(id), ns.Slot(time())
+  local m, m7 = ns.HistMedian(h, now, 24), ns.HistMedian(h, now, WEEK)
+  if not (l or m7) then return nil end
+  local r = { itemID = id, median = m, median7d = m7 }
+  if l then r.minBuyout, r.liveMin, r.liveOwn = l.min, l.min, l.own else r.minBuyout = ns.DayPrice(FlipRulesDB.hist, id, now) end
+  return r
 end
 
 -- buy: what you pay now (cheapest of vendor / AH min buyout). sell: AH price per basis.
@@ -134,9 +144,6 @@ local function MarketPrice(id, buy, basis)
   local p
   local r = AHRow(id)
   if r then p = buy and (r.minBuyout or r.median) or SellFrom(r, basis or Basis()) end
-  if not p and Auctionator and Auctionator.API and Auctionator.API.v1 then
-    p = Auctionator.API.v1.GetAuctionPriceByItemID(ADDON, id)
-  end
   if buy and not p then p = VendorPrice(id) end
   return p
 end
@@ -185,11 +192,8 @@ end
 
 local function CraftsPerStation() return math.max(1, tonumber(FlipRulesDB and FlipRulesDB.craftsPerStation) or 10) end
 
--- Units sold a day: AHledger's crowd figure, else FlipRules' own estimate from its full scans.
--- Second value: "crowd" or "own".
+-- Units sold a day: FlipRules' own estimate from its full scans. Second value: "own".
 local function PerDay(id)
-  local r = AHRow(id)
-  if r and r.soldPerDay then return r.soldPerDay, "crowd" end
   local own = ns.OwnPace(id)
   if own then return own, "own" end
 end
@@ -323,15 +327,15 @@ local function SelfTest()
   assert(hi[7][20774] == nil and hi[7][K - 5].lo == 50, "history: old day keys move to their hour")
   ns.PruneHist(hi, T + 86400 * 31)
   assert(hi[7] == nil, "history drops points after 30 days")
-  ns.Hist(hi, 9, T, 500, 4, { md = 700, pd = 2.5 })
+  hi[8] = { [K] = { min = 5, md = 6, pd = 1 }, [K + 1] = { min = 4, pd = 2, op = 3 } }
+  ns.PruneHist(hi, T)
+  assert(hi[8][K] == nil and hi[8][K + 1].op == 3 and not hi[8][K + 1].pd, "history drops AHledger's points")
+  hi[8] = nil
+  ns.Hist(hi, 9, T, 500, 4, { op = 2.5 })
   ns.Hist(hi, 9, T + 7200, 450, 6)
-  assert(ns.HistField(hi, 9, K + 2, "pd") == 2.5 and hi[9][K].md == 700 and ns.HistField(hi, 9, K - 1, "pd") == nil,
-    "history keeps AHledger's median and pace")
-  local acc, data = {}, "5:2:300:0:3;9:1:50:0:1;5:1:120:0:2;5:4:0:0:1;12:1:7:0:1"
-  local pos = ns.ScanStep(data, 1, { [5] = true, [9] = true }, acc, 2)
-  assert(pos and acc[5].n == 2 and acc[5].min == 150 and acc[9].min == 50, "scan read in steps")
-  assert(ns.ScanStep(data, pos, { [5] = true, [9] = true }, acc, 100) == nil, "scan read to the end")
-  assert(acc[5].n == 7 and acc[5].min == 120 and acc[12] == nil, "scan: unit price, bid-only counted, others ignored")
+  assert(ns.HistField(hi, 9, K + 2, "op") == 2.5 and ns.HistField(hi, 9, K - 1, "op") == nil, "history keeps your sold per day")
+  assert(ns.HistMedian(hi[9], K + 2, 24) == 475 and ns.HistMedian({ [K] = { min = 9 }, [K - 1] = { min = 1 }, [K - 2] = { min = 5 } }, K, 24) == 5
+    and ns.HistMedian(hi[9], K + 200, 24) == nil, "median of your own cheapest listings")
   local S = ns.Subject
   assert(ns.MailKind(S("AUCTION_EXPIRED_MAIL_SUBJECT", "Auction expired: %s", "Wild Leather Helmet")) == "expired", "mail expired")
   assert(ns.MailKind(S("AUCTION_REMOVED_MAIL_SUBJECT", "Auction cancelled: %s", "Wild Leather Helmet")) == "cancelled", "mail cancelled")
@@ -753,7 +757,6 @@ local function ShowBreakdown(row, e)
   if e.unpriced > 0 then GameTooltip:AddLine(e.unpriced .. " output(s) have no price, counted as 0", 1, 0.4, 0.4) end
   GameTooltip:AddLine("Click: show the details", 0.4, 1, 0.4)
   if not r.use and Auctionator then GameTooltip:AddLine("At the auction house, the click also searches the reagents in Auctionator", 0.4, 1, 0.4) end
-  if AHledgerAPI then GameTooltip:AddLine(AHledgerAPI.CREDIT, 0.5, 0.5, 0.5) end
   GameTooltip:Show()
 end
 ns.ShowBreakdown = ShowBreakdown
@@ -1253,7 +1256,7 @@ end
 local CheapSlots
 do
 local CHEAP = 100 -- copper: opened writs whose live price is below this are deleted
-local CHEAP_AGE = 24 * 3600 -- your own live check counts this long; AHledger's table is never used here
+local CHEAP_AGE = 24 * 3600 -- your own live check counts this long
 
 -- Which bag stacks to delete: only items with a live price under `limit`; an item never checked
 -- (or with no listings) is never deleted. Pure: items = { {id, ...}, ... }, price(id) -> copper|nil.
@@ -1360,11 +1363,11 @@ end
 
 -- FlipRulesDB.hist[id][hour] = { lo = lowest cheapest-listing seen that hour, min = newest one, n = newest
 -- listed count, t = when }, hour = time() / 3600: one point per scan or live check (checks within the
--- same hour merge), from your live checks and AHledger's scans and table, kept 30 days. Pure.
+-- same hour merge), from your full scans and live checks, kept 30 days. Pure.
 do
 local KEEP = 30 * 24
 function ns.Slot(t) return math.floor(t / 3600) end
--- extra (optional, AHledger's table): { md = median, pd = sold per day } at that update
+-- extra (optional): { op = your units sold a day, from two full scans }
 function ns.Hist(hist, id, t, min, n, extra)
   if not hist then return end
   local h = hist[id] or {}
@@ -1373,7 +1376,7 @@ function ns.Hist(hist, id, t, min, n, extra)
   h[ns.Slot(t)] = d
   if t >= (d.t or 0) then d.min, d.n, d.t = min, n, t end -- sources arrive out of order: newest wins
   if min and (not d.lo or min < d.lo) then d.lo = min end
-  if extra then d.md, d.pd, d.op = extra.md or d.md, extra.pd or d.pd, extra.op or d.op end
+  if extra then d.op = extra.op or d.op end
 end
 -- FlipRules' own units-sold-a-day estimate: the average over the last week's full scans; nil without one.
 function ns.OwnPace(id, now, hist)
@@ -1393,7 +1396,12 @@ function ns.PruneHist(hist, t)
       local slot = ns.Slot(d.t or (k * 86400 + 43200))
       if not h[slot] then h[slot] = d end
     end
-    for k in pairs(h) do if k < ns.Slot(t) - KEEP then h[k] = nil end end
+    for k, d in pairs(h) do
+      if k < ns.Slot(t) - KEEP then h[k] = nil
+      elseif d.md or d.pd then -- AHledger's points (until 2026-12): drop, keep a scan's sold per day
+        if d.op then d.md, d.pd = nil, nil else h[k] = nil end
+      end
+    end
     if not next(h) then hist[id] = nil end
   end
 end
@@ -1582,49 +1590,6 @@ end
 
 end
 
--- AHledger as a second source for the price history: its price table (one point per update) and the
--- full scans it keeps (AHledgerDB.scans, "id:stack:buyout:bid:time;..."), read once each, only
--- for items the rules use and only scans of your own server.
-
--- Reads up to `max` listings of `data` from `pos` into acc[id] = { min = unit price, n = listed }
--- for ids in `wanted`. Returns where to go on, or nil when done. Pure.
-function ns.ScanStep(data, pos, wanted, acc, max)
-  for _ = 1, max do
-    local s, e, id, stack, buyout = data:find("(%d+):(%d+):(%d+):%d+:%d+", pos)
-    if not s then return nil end
-    pos = e + 1
-    id = tonumber(id)
-    if wanted[id] then
-      stack, buyout = tonumber(stack), tonumber(buyout)
-      if stack > 0 then
-        local a = acc[id] or { n = 0 }
-        acc[id] = a
-        a.n = a.n + stack
-        local unit = buyout / stack -- scans store the stack's buyout (AHledger divides it too)
-        if buyout > 0 and (not a.min or unit < a.min) then a.min = math.floor(unit + 0.5) end
-      end
-    end
-  end
-  return pos
-end
-
-do
-local function Wanted()
-  local w = {}
-  for _, r in ipairs(ns.rules) do for _, id in ipairs(RuleItems(r)) do w[id] = true end end
-  return w
-end
--- AHledger's downloaded crowd table only (docs/adr/0001): its own AH scans are not used.
-ns.ImportAHledger = function()
-  if not (FlipRulesDB and AHledgerAPI and AHledgerAPI.GetPrice) then return end
-  for id in pairs(Wanted()) do -- the lowest listing, count, median and pace at the table's update
-    local p = AHledgerAPI.GetPrice(id)
-    if p and p.updated and not p.snapshot then
-      ns.Hist(FlipRulesDB.hist, id, p.updated, p.minBuyout, p.quantity, { md = p.median, pd = p.soldPerDay })
-    end
-  end
-end
-end
 -- 95% margin of error for a share p seen in n tries (normal approximation).
 local function Margin(p, n) return n > 0 and 1.96 * math.sqrt(p * (1 - p) / n) or 0 end
 -- The details pane's content as data (UI/Details.lua lays it out): what you buy down the chains,
@@ -1640,10 +1605,10 @@ local function ChainRows(rows, id, qty, depth, dim)
   end
 end
 
--- your posts of `id`, and its cheapest listing by day and AHledger's updates
+-- your posts of `id`, and its cheapest listing by day
 function ns.RecordData(id)
   local t = FlipRulesDB.track and FlipRulesDB.track[id]
-  local d = { id = id, sum = ns.TrackSummary(t), track = t, days = {}, crowd = {} }
+  local d = { id = id, sum = ns.TrackSummary(t), track = t, days = {} }
   local h = FlipRulesDB.hist and FlipRulesDB.hist[id]
   if not h then return d end
   local slots, byDay = {}, {}
@@ -1656,10 +1621,8 @@ function ns.RecordData(id)
     local lo = x.lo or x.min
     if lo and (not day.lo or lo < day.lo) then day.lo = lo end
     day.n = x.n
-    if x.pd or x.md then d.crowd[#d.crowd + 1] = { day = date("%m-%d %H:%M", k * 3600), median = x.md, perDay = x.pd } end
   end
   while #d.days > 7 do table.remove(d.days, 1) end
-  while #d.crowd > 5 do table.remove(d.crowd, 1) end
   return d
 end
 
@@ -1744,12 +1707,12 @@ function ns.Supply(rows, sealed)
   return t
 end
 
--- Units listed: your last live check if under an hour old, else AHledger's last scan.
+-- Units listed: your last scan or check if under an hour old, else the newest one in the history.
 local function Listed(id)
   local l = Live(id)
   if l then return l.n or 0, "live" end
-  local r = AHledgerAPI and AHledgerAPI.GetPrice(id)
-  return r and r.quantity or 0, r and r.quantity and "scan" or nil
+  local n = ns.HistField(FlipRulesDB.hist, id, ns.Slot(time()), "n")
+  return n or 0, n and "scan" or nil
 end
 
 -- Movers: every item FlipRules knows, ranked by how much moves through the AH. cover = hours until
@@ -1817,7 +1780,7 @@ function ns.DayPrice(hist, id, day)
   return best
 end
 
--- Any field of the last point at or before hour `day` that has it (e.g. "pd", AHledger's sold per day). Pure.
+-- Any field of the last point at or before hour `day` that has it (e.g. "op", your sold per day). Pure.
 function ns.HistField(hist, id, day, field)
   local best, bd = nil, nil
   for d, x in pairs(hist and hist[id] or {}) do
@@ -1865,7 +1828,7 @@ function ns.HistData(r)
   for id in pairs(er.inputs or {}) do rows[#rows + 1] = { id = id, a = pf(id, true), b = pn(id, true), vendor = ns.vendor[id] ~= nil } end
   for id in pairs(er.outputs or {}) do
     rows[#rows + 1] = { id = id, a = pf(id, false), b = pn(id, false), sell = true }
-    rows[#rows + 1] = { label = "Sold per day (AHledger)", a = ns.HistField(H, id, first, "pd"), b = ns.HistField(H, id, now, "pd"), perDay = true }
+    rows[#rows + 1] = { label = "Sold per day (your scans)", a = ns.HistField(H, id, first, "op"), b = ns.HistField(H, id, now, "op"), perDay = true }
   end
   rows[#rows + 1] = { label = "Total cost to make", a = pts[1].cost, b = pts[#pts].cost }
   rows[#rows + 1] = { label = "Sells for (after cut)", a = pts[1].value, b = pts[#pts].value }
@@ -1874,9 +1837,9 @@ end
 ---------------------------------------------------------------- footer: settings
 
 local BASIS_HELP = {
-  now = { "Now", "The cheapest listing from your last scan or price check (under an hour old), else today's median. Reacts fastest, but one odd listing moves it." },
-  ["7d"] = { "7 days", "Median of the last 7 days. Smooths out today's outliers." },
-  safe = { "Safe", "The current cheapest listing (last scan or check, under an hour old), but never above the 7-day median; without one, the lower of today's and the 7-day median. The verdict and Max buy always use this." },
+  now = { "Now", "The cheapest listing from your last scan or price check (under an hour old), else the median of today's scans. Reacts fastest, but one odd listing moves it." },
+  ["7d"] = { "7 days", "Median of your scans' cheapest listing over the last 7 days. Smooths out today's outliers." },
+  safe = { "Safe", "The current cheapest listing (last scan or check, under an hour old), but never above the 7-day median; without one, the lower of today's and the 7-day median. The verdict and Max buy always use this. All from your own scans." },
 }
 ns.BASIS_HELP, ns.Basis = BASIS_HELP, Basis
 ---------------------------------------------------------------- refresh everything
@@ -2024,7 +1987,6 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     end
     FlipRulesDB.chars[UnitName("player")] = true -- whose auctions are yours in a full scan
     ns.PruneHist(FlipRulesDB.hist, time())
-    C_Timer.After(10, ns.ImportAHledger) -- after login settles
     FlipRulesDB.seen = nil -- 0.1 format, replaced by stats
     mmIcon:SetTexture(((C_Item and C_Item.GetItemIconByID) or GetItemIcon)(262890) or [[Interface\Icons\INV_Misc_Note_01]])
     PlaceMinimapButton()
@@ -2075,7 +2037,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
   -- the game clears the Send Mail form on open and after each send: refill it a moment later
   if event == "MAIL_SHOW" or event == "MAIL_SEND_SUCCESS" then C_Timer.After(0.2, FillSendMail) end
   if event == "MAIL_SEND_INFO_UPDATE" then FillSendMail() end
-  if event == "AUCTION_HOUSE_CLOSED" then searchQueue, searching = {}, nil; C_Timer.After(15, ns.ImportAHledger) end
+  if event == "AUCTION_HOUSE_CLOSED" then searchQueue, searching = {}, nil end
   if event == "BAG_UPDATE_DELAYED" then TrackOpens() end
   if TRADE_EVENTS[event] then ScanTradeSkill() end
   RefreshAll()

@@ -6,7 +6,7 @@ local T, W, UI = ns.Theme, ns.Widgets, ns.UI
 
 local MOVER_COLS = W.Columns({
   { key = "name", label = "Item", width = 260, justify = "LEFT" },
-  { key = "sold", label = "Sold/day", width = 70, justify = "RIGHT", sort = true, tip = "AHledger's crowd estimate, or your own scans'." },
+  { key = "sold", label = "Sold/day", width = 70, justify = "RIGHT", sort = true, tip = "Estimated from your own full scans." },
   { key = "listed", label = "Listed", width = 70, justify = "RIGHT" },
   { key = "cover", label = "Cover", width = 60, justify = "RIGHT", sort = true, tip = "Hours until what's listed now sells out at today's pace. Red: under 12 h while selling 10+ a day." },
   { key = "price", label = "Price", width = 90, justify = "RIGHT" },
@@ -133,7 +133,7 @@ local function Refresh(p)
     for _, r in ipairs(rows) do if r.short then short = short + 1 end end
     p.mvList:SetItems(rows)
     p.mvNote:SetText(("%d items, %s%d likely under-supplied|r (red: under 12 h of cover while selling 10+ a day). "
-      .. "Sold/day is AHledger's estimate from players' scans, or yours; listed is your last full scan or check."):format(
+      .. "Sold/day is estimated from your full scans; listed is your last full scan or check."):format(
       #rows, T.Hex("loss"), short))
     return
   end

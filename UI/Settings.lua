@@ -59,8 +59,8 @@ local function Build(p)
   local why = T.Label(p, "small", "muted")
   why:SetPoint("TOPLEFT", 0, -372); why:SetWidth(620)
   why:SetWordWrap(true)
-  why:SetText("FlipRules scans the whole auction house when you open it, at most every 15 minutes. AHledger's own "
-    .. "auto-scan has to be off for that (/ahl auto off); its downloaded price file is still read for sold per day.")
+  why:SetText("FlipRules scans the whole auction house when you open it, at most every 15 minutes. All prices and sold per "
+    .. "day come from these scans. AHledger's auto-scan has to be off for them (/ahl auto off).")
 
   -- right column: chat alerts
   local X = 680

@@ -9,7 +9,7 @@ local COLS = W.Columns({
   { key = "name", label = "Craft flip", width = 250, justify = "LEFT", sort = true },
   { key = "cost", label = "Cost", width = 80, justify = "RIGHT", sort = true, tip = "Reagents (the cheaper of buying and crafting each) plus the station share for writ crafts." },
   { key = "profit", label = "Profit", width = 80, justify = "RIGHT", sort = true, tip = "Per craft, after the 5% AH cut." },
-  { key = "perDay", label = "Sold/day", width = 64, justify = "RIGHT", sort = true, tip = "Units sold a day on the AH: AHledger's crowd figure, or * = from your own scans." },
+  { key = "perDay", label = "Sold/day", width = 64, justify = "RIGHT", sort = true, tip = "Units sold a day on the AH, estimated from your own full scans (listings that vanish between them)." },
   { key = "profitDay", label = "Profit/day", width = 90, justify = "RIGHT", sort = true, tip = "Profit per craft x sold a day, counting at most 10 a day." },
 })
 local VERDICT_ORDER = { YES = 4, RISKY = 3, NO = 1, ["?"] = 0 }

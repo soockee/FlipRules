@@ -9,7 +9,7 @@ local QUEUE_ROWS = 6
 local QCOLS = W.Columns({
   { key = "name", label = "Post queue", width = 300, justify = "LEFT" },
   { key = "n", label = "Qty", width = 40, justify = "RIGHT" },
-  { key = "cur", label = "Cheapest now", width = 90, justify = "RIGHT", tip = "From your last check; grey = AHledger's, not checked live." },
+  { key = "cur", label = "Cheapest now", width = 90, justify = "RIGHT", tip = "From your last scan or check; grey = older than an hour." },
   { key = "price", label = "You list at", width = 90, justify = "RIGHT", tip = "Cheapest listing not yours minus 1 copper, or your own price when yours is already the cheapest." },
 })
 

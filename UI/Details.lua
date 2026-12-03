@@ -120,11 +120,6 @@ local function Record(L, rec)
     L:Gap(4)
     L:Table({ { "Day", 70 }, { "Cheapest listing", 110, "RIGHT" }, { "Listed", 70, "RIGHT" } }, rows)
   end
-  if #rec.crowd > 0 then
-    local rows = {}
-    for _, c in ipairs(rec.crowd) do rows[#rows + 1] = { c.day, M(c.median), PerDayText(c.perDay) } end
-    L:Table({ { "AHledger update", 110 }, { "Median", 90, "RIGHT" }, { "Sold/day", 70, "RIGHT" } }, rows)
-  end
 end
 
 local function Fill(L, r, d)
