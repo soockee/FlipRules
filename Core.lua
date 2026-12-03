@@ -417,6 +417,8 @@ local function SelfTest()
   ns.ScanAdd(acc, 7, 1, 0, "Other", false, false) -- bid only: counted, no price
   assert(acc[7].n == 46 and acc[7].own == 5 and acc[7].min == 100 and acc[7].ownMin == 80, "scan totals")
   assert(acc[7].keys["Other:100:20"].c == 2 and acc[7].keys["Other:100:20"].short == 1, "scan keys")
+  ns.ScanAdd(acc, 8, 1, 10000000393, "Joke", false, false) -- above 2^31 copper
+  assert(acc[8].keys["Joke:10000000393:1"], "scan keeps a price above 2^31")
   assert(ns.IsMine("Me-Realm", { Me = true }) and ns.IsMine("Me", { Me = true }) and not ns.IsMine("Meh", { Me = true })
     and not ns.IsMine(nil, { Me = true }), "whose auction")
   local prev = { ["A:100:20"] = { c = 3, short = 1 }, ["B:90:5"] = { c = 1, short = 0 } }

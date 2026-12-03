@@ -61,7 +61,8 @@ function ns.ScanAdd(acc, id, stack, buyout, owner, mine, short)
   elseif unit and (not a.min or unit < a.min) then
     a.min = unit
   end
-  local k = ("%s:%d:%d"):format(owner or "?", unit or 0, stack)
+  -- concatenated, not %d: WoW's %d stops at 2^31 and joke listings ask more copper than that
+  local k = (owner or "?") .. ":" .. (unit or 0) .. ":" .. stack
   local e = a.keys[k]
   if not e then e = { c = 0, short = 0 }; a.keys[k] = e end
   e.c = e.c + 1
