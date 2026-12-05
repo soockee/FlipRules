@@ -19,11 +19,12 @@ local function State()
   return db.lwSort or "profitDay", db.lwAsc or false
 end
 
-local function Items()
+-- filter: lowercase text the flip's name must contain ("" = all)
+local function Items(filter)
   local all, prof = FlipRulesDB.lwView == "all", UI.Profession()
   local items = {}
   for _, r in ipairs(ns.rules) do
-    if r.craft and r.group == prof and (all or r.writ) then
+    if r.craft and r.group == prof and (all or r.writ) and (filter == "" or r.name:lower():find(filter, 1, true)) then
       local e = ns.Evaluated(r)
       e.verdict = ns.Verdict(e)
       items[#items + 1] = e
@@ -67,6 +68,19 @@ local function Build(p)
   }, function() return FlipRulesDB.lwView == "all" and "all" or "writ" end,
   function(k) FlipRulesDB.lwView = k; p.list.offset = 0; UI.Refresh() end)
   p.view:SetPoint("LEFT", p.prof, "RIGHT", T.PAD, 0)
+
+  p.filter = ""
+  p.search = W.Input(p, { width = 160 }, function() end)
+  p.search:SetPoint("LEFT", p.view, "RIGHT", T.PAD, 0)
+  p.search.hint = T.Label(p.search, "small", "muted")
+  p.search.hint:SetPoint("LEFT", 6, 0)
+  p.search.hint:SetText("Search recipes")
+  p.search:HookScript("OnTextChanged", function(self)
+    local text = strtrim(self:GetText() or ""):lower()
+    self.hint:SetShown(self:GetText() == "")
+    if text ~= p.filter then p.filter = text; p.list.offset = 0; UI.Refresh() end
+  end)
+  p.search:HookScript("OnEscapePressed", function(self) self:SetText("") end)
 
   p.checkAll = W.Button(p, "Check all", function()
     local ids = {}
@@ -132,7 +146,7 @@ local function Refresh(p)
   p.prof:Refresh()
   p.view:Refresh()
   p.heads:Refresh()
-  local items = Items()
+  local items = Items(p.filter)
   p.list:SetItems(items)
   local open = ns.AHOpen()
   p.check:SetEnabled(open and Selected() ~= nil)
