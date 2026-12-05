@@ -4,6 +4,7 @@
 ## Version: @project-version@
 ## SavedVariables: FlipRulesDB
 ## OptionalDeps: AHledger, Auctionator
+## X-Curse-Project-ID: 1840436
 
 Core.lua
 Rules.lua
