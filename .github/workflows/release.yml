@@ -1,6 +1,6 @@
-# A pushed tag (v0.2.1, ...) builds FlipRules.zip with the BigWigs packager, the same tool and the
-# same .pkgmeta CurseForge uses, and attaches it to a GitHub release. No CurseForge upload here:
-# CurseForge packages the repo itself.
+# A pushed tag (v0.2.1, ...) builds FlipRules.zip with the BigWigs packager, attaches it to a GitHub
+# release and uploads it to CurseForge (project ID from the toc's X-Curse-Project-ID, token from the
+# CF_API_KEY repo secret; without the secret the CurseForge upload is skipped).
 name: Release
 
 on:
@@ -21,3 +21,4 @@ jobs:
       - uses: BigWigsMods/packager@v2
         env:
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
